@@ -1,3 +1,7 @@
+## [0.10.1] - 2026-12-01
+
+Nothing in this release changes what ships.
+
 ## [0.10.0] - 2026-11-25
 
 ### Security
