@@ -123,6 +123,29 @@ type testSourceConfig struct {
 func (c *testSourceConfig) Validate() error    { return nil }
 func (c *testSourceConfig) Identifier() string { return "test" }
 
+// testRequiredConfig has a required field, as the file source's paths is
+type testRequiredConfig struct {
+	Remain hcl.Body `hcl:",remain"`
+	EmbeddedConfig
+	Paths []string `hcl:"paths"`
+}
+
+func (c *testRequiredConfig) Validate() error    { return nil }
+func (c *testRequiredConfig) Identifier() string { return "test" }
+
+func TestParseConfigMisspeltRequiredField(t *testing.T) {
+	data := types.NewSourceConfigData([]byte(`pathz = ["a"]`), hcl.Range{Filename: "config.tpc", Start: hcl.Pos{Line: 3, Column: 1}}, "test")
+	_, err := ParseConfig[*testRequiredConfig](data)
+	if err == nil {
+		t.Fatal("ParseConfig() expected an error")
+	}
+	for _, want := range []string{`"pathz"`, "config.tpc:3"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
 func TestParseConfigUnknownFields(t *testing.T) {
 	hclRange := hcl.Range{Filename: "config.tpc", Start: hcl.Pos{Line: 3, Column: 1, Byte: 0}}
 	tests := []struct {

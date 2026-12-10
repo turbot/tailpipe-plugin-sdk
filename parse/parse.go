@@ -52,11 +52,11 @@ func ParseConfigIntoTarget(configData types.ConfigData, target types.Config) err
 
 	decodeDiags := decodeHclBodyWithNestedStructs(file.Body, evalCtx, target)
 	diags = append(diags, decodeDiags...)
-	if !diags.HasErrors() {
-		// the config structs carry a `remain` field (so each nested struct can decode the same body),
-		// which means gohcl does not reject a field that no struct has: check for those here
-		diags = append(diags, unknownFieldDiags(file.Body, target)...)
-	}
+	// the config structs carry a `remain` field (so each nested struct can decode the same body),
+	// which means gohcl does not reject a field that no struct has: check for those here.
+	// This runs even when decoding failed: a misspelt required field fails the decode as "missing",
+	// and the user needs to see the field they actually wrote
+	diags = append(diags, unknownFieldDiags(file.Body, target)...)
 	if diags.HasErrors() {
 		return error_helpers.HclDiagsToError(fmt.Sprintf("Failed to decode %s config", configData.GetConfigType()), diags)
 	}
