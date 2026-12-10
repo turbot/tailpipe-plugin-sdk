@@ -2,6 +2,7 @@ package parse
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
@@ -51,6 +52,11 @@ func ParseConfigIntoTarget(configData types.ConfigData, target types.Config) err
 
 	decodeDiags := decodeHclBodyWithNestedStructs(file.Body, evalCtx, target)
 	diags = append(diags, decodeDiags...)
+	if !diags.HasErrors() {
+		// the config structs carry a `remain` field (so each nested struct can decode the same body),
+		// which means gohcl does not reject a field that no struct has: check for those here
+		diags = append(diags, unknownFieldDiags(file.Body, target)...)
+	}
 	if diags.HasErrors() {
 		return error_helpers.HclDiagsToError(fmt.Sprintf("Failed to decode %s config", configData.GetConfigType()), diags)
 	}
@@ -81,4 +87,63 @@ func decodeHclBodyWithNestedStructs(body hcl.Body, evalCtx *hcl.EvalContext, res
 	}
 
 	return diags
+}
+
+// unknownFieldDiags returns an error for each attribute or block in the body which matches no field of the resource
+// or of any struct nested in it. The body is decoded once per struct, so a field is only unknown if none of them has it.
+func unknownFieldDiags(body hcl.Body, resource any) (diags hcl.Diagnostics) {
+	defer func() {
+		if r := recover(); r != nil {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "unexpected error in unknownFieldDiags",
+				Detail:   helpers.ToError(r).Error()})
+		}
+	}()
+
+	syntaxBody, ok := body.(*hclsyntax.Body)
+	if !ok {
+		// cannot list the fields of any other kind of body
+		return nil
+	}
+
+	nestedStructs, moreDiags := pf_parse.GetNestedStructValsRecursive(resource)
+	diags = append(diags, moreDiags...)
+
+	known := make(map[string]struct{})
+	for _, s := range append([]any{resource}, nestedStructs...) {
+		schema, _ := gohcl.ImpliedBodySchema(s)
+		for _, a := range schema.Attributes {
+			known[a.Name] = struct{}{}
+		}
+		for _, b := range schema.Blocks {
+			known[b.Type] = struct{}{}
+		}
+	}
+
+	// the attributes are a map: report them in the order they appear in the file
+	var unknown hcl.Diagnostics
+	for _, a := range syntaxBody.Attributes {
+		if _, ok := known[a.Name]; !ok {
+			unknown = append(unknown, unknownFieldDiag("An argument", "argument", a.Name, a.NameRange))
+		}
+	}
+	for _, b := range syntaxBody.Blocks {
+		if _, ok := known[b.Type]; !ok {
+			unknown = append(unknown, unknownFieldDiag("A block", "block", b.Type, b.TypeRange))
+		}
+	}
+	sort.SliceStable(unknown, func(i, j int) bool {
+		return unknown[i].Subject.Start.Byte < unknown[j].Subject.Start.Byte
+	})
+	return append(diags, unknown...)
+}
+
+func unknownFieldDiag(article, kind, name string, rng hcl.Range) *hcl.Diagnostic {
+	return &hcl.Diagnostic{
+		Severity: hcl.DiagError,
+		Summary:  fmt.Sprintf("Unsupported %s", kind),
+		Detail:   fmt.Sprintf("%s named \"%s\" is not expected here.", article, name),
+		Subject:  &rng,
+	}
 }

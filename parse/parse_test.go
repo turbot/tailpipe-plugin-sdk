@@ -1,5 +1,13 @@
 package parse
 
+import (
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/turbot/tailpipe-plugin-sdk/types"
+)
+
 //
 //func TestParseConfig(t *testing.T) {
 //	hclBytes := []byte(`layout = <<EOT
@@ -95,3 +103,79 @@ package parse
 //		})
 //	}
 //}
+
+// EmbeddedConfig stands in for a config struct embedded in a plugin's own, as ArtifactSourceConfigImpl is
+type EmbeddedConfig struct {
+	Remain     hcl.Body `hcl:",remain"`
+	FileLayout *string  `hcl:"file_layout,optional"`
+}
+
+type testSourceConfig struct {
+	// required to allow partial decoding
+	Remain hcl.Body `hcl:",remain"`
+	EmbeddedConfig
+	Paths []string `hcl:"paths,optional"`
+	Auth  *struct {
+		Token string `hcl:"token"`
+	} `hcl:"auth,block"`
+}
+
+func (c *testSourceConfig) Validate() error    { return nil }
+func (c *testSourceConfig) Identifier() string { return "test" }
+
+func TestParseConfigUnknownFields(t *testing.T) {
+	hclRange := hcl.Range{Filename: "config.tpc", Start: hcl.Pos{Line: 3, Column: 1, Byte: 0}}
+	tests := []struct {
+		name    string
+		hcl     string
+		wantErr []string
+	}{
+		{name: "valid fields", hcl: `paths = ["a"]`},
+		{name: "valid field of an embedded struct", hcl: "paths = [\"a\"]\nfile_layout = \"x\""},
+		{name: "valid block", hcl: "auth {\n token = \"t\"\n}"},
+		{name: "no fields", hcl: ``},
+		{name: "unknown field", hcl: `pathz = ["a"]`, wantErr: []string{`"pathz"`, "config.tpc:3"}},
+		{
+			name:    "unknown field beside valid ones",
+			hcl:     "paths = [\"a\"]\nfile_layout = \"x\"\nbogus = 1",
+			wantErr: []string{`"bogus"`, "config.tpc:5"},
+		},
+		{name: "unknown block", hcl: "extra {\n}", wantErr: []string{`"extra"`, "config.tpc:3"}},
+		{name: "every unknown field is reported", hcl: "one = 1\ntwo = 2", wantErr: []string{`"one"`, `"two"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := types.NewSourceConfigData([]byte(tt.hcl), hclRange, "test")
+			got, err := ParseConfig[*testSourceConfig](data)
+			if len(tt.wantErr) == 0 {
+				if err != nil {
+					t.Fatalf("ParseConfig() unexpected error: %v", err)
+				}
+				if tt.hcl != "" && got == nil {
+					t.Fatal("ParseConfig() returned no config")
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("ParseConfig() expected an error naming %v", tt.wantErr)
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestParseConfigUnknownFieldsInConnectionAndFormat(t *testing.T) {
+	for _, data := range []types.ConfigData{
+		types.NewConnectionConfigData([]byte(`pathz = 1`), hcl.Range{Filename: "c.tpc"}, "test"),
+		types.NewFormatConfigData([]byte(`pathz = 1`), hcl.Range{Filename: "c.tpc"}, "test"),
+	} {
+		err := ParseConfigIntoTarget(data, &testSourceConfig{})
+		if err == nil || !strings.Contains(err.Error(), `"pathz"`) {
+			t.Errorf("%s: expected an error naming pathz, got %v", data.GetConfigType(), err)
+		}
+	}
+}
