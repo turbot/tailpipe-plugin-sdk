@@ -61,7 +61,12 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
-          missing=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml | grep -vx -e test-pr -e ci | while read -r job; do
+          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
+            exit 1
+          fi
+          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
             echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
           done || true)
           if [ -n "$missing" ]; then
@@ -92,7 +97,12 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
-          missing=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml | grep -vx -e test-pr -e ci | while read -r job; do
+          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
+            exit 1
+          fi
+          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
             echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
           done || true)
           if [ -n "$missing" ]; then
