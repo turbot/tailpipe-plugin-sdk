@@ -122,7 +122,7 @@ func (f *TableFactory) GetSchema() (schema.SchemaMap, error) {
 }
 
 func (f *TableFactory) Initialized() bool {
-	return len(f.collectorFuncMap) > 0
+	return len(f.collectorFuncMap)+len(f.customTableMap) > 0
 }
 
 // DescribeCustomFormats describes the custom formats which are provided in the request
