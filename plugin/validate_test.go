@@ -85,7 +85,7 @@ func TestTables_Fails(t *testing.T) {
 				run(t)
 				return
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestTables_Fails$/^"+strings.ReplaceAll(name, " ", "_")+"$")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestTables_Fails$/^"+strings.ReplaceAll(name, " ", "_")+"$") //nolint:gosec // re-runs this test binary with a case name from the table above
 			cmd.Env = append(os.Environ(), "TEST_TABLES_FAILS_CASE="+name)
 			out, err := cmd.CombinedOutput()
 			require.Error(t, err, "expected the table checks to fail, got:\n%s", out)
