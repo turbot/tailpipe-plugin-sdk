@@ -219,7 +219,8 @@ message RawFile {
   string format_type = 3;
   // the options for DuckDB's read_csv (delimited) or read_json (jsonl), each written as name=value, e.g. delim=','
   repeated string read_options = 4;
-  // the source details for every row of the file: common_fields holds tp_ column values (e.g. tp_source_ip)
+  // the source details for every row of the file: common_fields holds tp_ column values (e.g. tp_source_ip).
+  // A non-empty value overrides the same tp_ column in the file or mapped from it; an empty one is not used.
   SourceEnrichment source_enrichment = 5;
 }
 

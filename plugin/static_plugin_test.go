@@ -32,7 +32,7 @@ const testPluginName = "rawfile"
 func buildTestPlugin(t *testing.T, goos, goarch string) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "rawfileplugin")
-	cmd := exec.Command("go", "build", "-o", out, "./testdata/rawfileplugin")
+	cmd := exec.Command("go", "build", "-o", out, "./testdata/rawfileplugin") //nolint:gosec // test code: builds into the test's own temp dir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch)
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "building the plugin with cgo off failed:\n%s", output)
@@ -73,7 +73,7 @@ func startTestPlugin(t *testing.T, bin string) *sdkgrpc.PluginClient {
 	client := goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig:  shared.Handshake,
 		Plugins:          map[string]goplugin.Plugin{testPluginName: &shared.TailpipeGRPCPlugin{}},
-		Cmd:              exec.Command(bin),
+		Cmd:              exec.Command(bin), //nolint:gosec // test code: runs the plugin the test built
 		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
 		Logger:           hclog.New(&hclog.LoggerOptions{Output: &log, Level: hclog.Debug}),
 		StartTimeout:     30 * time.Second,
@@ -231,7 +231,7 @@ func TestPluginBuiltWithCgoOff_HandsRawFilesToCliThatConverts(t *testing.T) {
 			assert.Equal(t, dataDir, raw.SourceEnrichment.CommonFields["tp_source_name"])
 
 			// the raw file is handed over where it is, unchanged
-			content, err := os.ReadFile(raw.Path)
+			content, err := os.ReadFile(raw.Path) //nolint:gosec // test code: a file the test wrote
 			require.NoError(t, err)
 			assert.Equal(t, tc.content, string(content))
 
@@ -287,7 +287,7 @@ func TestPluginBuiltWithCgoOff_CliThatDoesNotConvertIsToldToUpgrade(t *testing.T
 	assert.Nil(t, res.chunks[0].RawFile, "a table the plugin enriches itself sent a raw file")
 
 	// the rows are in the JSONL file the plugin wrote
-	jsonl, err := os.ReadFile(filepath.Join(res.tempDir, "source", "exec_rawfile_regex-0.jsonl"))
+	jsonl, err := os.ReadFile(filepath.Join(res.tempDir, "source", "exec_rawfile_regex-0.jsonl")) //nolint:gosec // test code: a file in the test's temp dir
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(jsonl)), "\n")
 	require.Len(t, lines, 2)

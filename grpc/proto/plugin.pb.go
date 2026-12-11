@@ -1416,7 +1416,8 @@ type RawFile struct {
 	FormatType string `protobuf:"bytes,3,opt,name=format_type,json=formatType,proto3" json:"format_type,omitempty"`
 	// the options for DuckDB's read_csv (delimited) or read_json (jsonl), each written as name=value, e.g. delim=','
 	ReadOptions []string `protobuf:"bytes,4,rep,name=read_options,json=readOptions,proto3" json:"read_options,omitempty"`
-	// the source details for every row of the file: common_fields holds tp_ column values (e.g. tp_source_ip)
+	// the source details for every row of the file: common_fields holds tp_ column values (e.g. tp_source_ip).
+	// A non-empty value overrides the same tp_ column in the file or mapped from it; an empty one is not used.
 	SourceEnrichment *SourceEnrichment `protobuf:"bytes,5,opt,name=source_enrichment,json=sourceEnrichment,proto3" json:"source_enrichment,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
