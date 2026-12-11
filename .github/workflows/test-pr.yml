@@ -55,10 +55,20 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Check every job this gates
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
+          missing=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml | grep -vx -e test-pr -e ci | while read -r job; do
+            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
+          done || true)
+          if [ -n "$missing" ]; then
+            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
+            echo "$missing"
+            exit 1
+          fi
           # A job skipped on purpose is fine; anything but success or skipped fails.
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
@@ -76,10 +86,20 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Check every job this gates
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
+          missing=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml | grep -vx -e test-pr -e ci | while read -r job; do
+            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
+          done || true)
+          if [ -n "$missing" ]; then
+            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
+            echo "$missing"
+            exit 1
+          fi
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
             echo "::error title=ci::A job this gates did not pass"
