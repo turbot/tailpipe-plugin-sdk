@@ -173,6 +173,11 @@ format "regex" "custom_log" {
 #### Delimited Format
 The Delimited format is used for parsing CSV, TSV, and other delimited file formats. The properties are passed directly to DuckDB which implements the delimited data parsing.
 
+Tailpipe itself reads delimited and JSONL files, with its own DuckDB: the plugin finds and downloads them, then hands
+Tailpipe the raw files, these properties and the source details for each row. So a plugin built on this SDK needs a
+version of Tailpipe that converts them; an older Tailpipe stops the collection of such a table with an error telling
+the user to upgrade Tailpipe, and still collects the plugin's other tables.
+
 Properties:
 - `all_varchar` (optional): Skip type detection and assume all columns are VARCHAR
 - `allow_quoted_nulls` (optional): Allow conversion of quoted values to NULL
