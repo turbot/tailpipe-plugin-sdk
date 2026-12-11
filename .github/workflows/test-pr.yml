@@ -1,6 +1,5 @@
 # The SDK's PR test. `make test-pr` runs the same checks on a laptop. Its last job, `test-pr`, is the check every repo in this
-# family posts, and Shipyard's release record runs this workflow by hand on a release PR into `main`. The `ci` job posts the same
-# result for as long as develop's ruleset still requires `ci`.
+# family posts, and Shipyard's release record runs this workflow by hand on a release PR into `main`.
 name: test-pr
 
 on:
@@ -66,11 +65,11 @@ jobs:
             echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
             exit 1
           fi
-          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
+          missing=$(echo "$jobs" | grep -vx -e test-pr | while read -r job; do
             echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
           done || true)
           if [ -n "$missing" ]; then
-            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
+            echo "::error title=needs::Add these jobs to the needs list of test-pr, so they hold the PR"
             echo "$missing"
             exit 1
           fi
@@ -78,41 +77,6 @@ jobs:
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
             echo "::error title=test-pr::A job this gates did not pass"
-            echo "$bad"
-            exit 1
-          fi
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-
-  # Develop's ruleset still requires `ci` today. It posts the same result as `test-pr`, and goes once the rule requires
-  # `test-pr`.
-  ci:
-    name: ci
-    needs: [lint, test]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - name: Check every job this gates
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
-          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
-          if [ -z "$jobs" ]; then
-            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
-            exit 1
-          fi
-          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
-            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
-          done || true)
-          if [ -n "$missing" ]; then
-            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
-            echo "$missing"
-            exit 1
-          fi
-          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
-          if [ -n "$bad" ]; then
-            echo "::error title=ci::A job this gates did not pass"
             echo "$bad"
             exit 1
           fi
