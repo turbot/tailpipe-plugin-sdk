@@ -51,14 +51,22 @@ func TestIdentifier(t *testing.T, p TailpipePlugin) {
 }
 
 func TestTables(t *testing.T, p TailpipePlugin) {
-	collectorMap := table.Factory.GetCollectorMap()
+	validateTables(t, table.Factory.GetCollectorMap(), table.Factory.GetCustomTableMap())
+}
 
-	// plugin must provide at least 1 table
-	assert.True(t, len(collectorMap) > 0)
+// validateTables checks the tables a plugin registers: static tables (collectors) and custom tables
+func validateTables(t *testing.T, collectors map[string]func() table.Collector, customTables map[string]func() table.CustomTable) {
+	// plugin must provide at least 1 table, of either kind
+	assert.True(t, len(collectors)+len(customTables) > 0, "plugin must provide at least 1 table")
 
-	for _, c := range collectorMap {
+	for _, c := range collectors {
 		t.Run("TestInit", func(t *testing.T) {
 			table.Validate(t, c)
+		})
+	}
+	for _, c := range customTables {
+		t.Run("TestInit", func(t *testing.T) {
+			table.ValidateCustomTable(t, c)
 		})
 	}
 }

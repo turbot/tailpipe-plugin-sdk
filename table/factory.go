@@ -105,6 +105,12 @@ func (f *TableFactory) GetCollectorMap() map[string]func() Collector {
 	return f.collectorFuncMap
 }
 
+// GetCustomTableMap returns the constructors of the custom tables registered with the factory,
+// keyed by table name
+func (f *TableFactory) GetCustomTableMap() map[string]func() CustomTable {
+	return f.customTableMap
+}
+
 func (f *TableFactory) GetSchema() (schema.SchemaMap, error) {
 	if f.schemaMap == nil {
 		err := f.populateSchemas()
