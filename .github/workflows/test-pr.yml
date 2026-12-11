@@ -1,0 +1,119 @@
+# The SDK's PR test. `make test-pr` runs the same checks on a laptop. Its last job, `test-pr`, is the check every repo in this
+# family posts, and Shipyard's release record runs this workflow by hand on a release PR into `main`. The `ci` job posts the same
+# result for as long as develop's ruleset still requires `ci`.
+name: test-pr
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6
+        with:
+          version: v1.64.8
+          # Built with the Go that go.mod names, so a newer go line in go.mod still loads.
+          install-mode: goinstall
+          args: --timeout=10m
+          skip-cache: true
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        run: go build ./...
+      - name: Unit tests
+        run: go test -race -count=1 -timeout 900s ./...
+
+  # The check every repo in this family posts: it needs every job above, so adding, renaming or splitting a job never changes
+  # the rule.
+  test-pr:
+    name: test-pr
+    needs: [lint, test]
+    # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Check every job this gates
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
+          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
+            exit 1
+          fi
+          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
+            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
+          done || true)
+          if [ -n "$missing" ]; then
+            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
+            echo "$missing"
+            exit 1
+          fi
+          # A job skipped on purpose is fine; anything but success or skipped fails.
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error title=test-pr::A job this gates did not pass"
+            echo "$bad"
+            exit 1
+          fi
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+
+  # Develop's ruleset still requires `ci` today. It posts the same result as `test-pr`, and goes once the rule requires
+  # `test-pr`.
+  ci:
+    name: ci
+    needs: [lint, test]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Check every job this gates
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
+          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
+            exit 1
+          fi
+          missing=$(echo "$jobs" | grep -vx -e test-pr -e ci | while read -r job; do
+            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
+          done || true)
+          if [ -n "$missing" ]; then
+            echo "::error title=needs::Add these jobs to the needs list of both test-pr and ci, so they hold the PR"
+            echo "$missing"
+            exit 1
+          fi
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error title=ci::A job this gates did not pass"
+            echo "$bad"
+            exit 1
+          fi
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
