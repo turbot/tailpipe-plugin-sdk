@@ -11,7 +11,7 @@ require (
 	github.com/hashicorp/go-plugin v1.6.1
 	github.com/hashicorp/hcl/v2 v2.20.1
 	github.com/iancoleman/strcase v0.3.0
-	github.com/klauspost/compress v1.18.7
+	github.com/klauspost/compress v1.20.2
 	github.com/rs/xid v1.5.0
 	github.com/satyrius/gonx v1.4.0
 	github.com/sethvargo/go-retry v0.3.0
