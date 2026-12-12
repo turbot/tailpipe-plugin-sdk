@@ -1,3 +1,20 @@
+## [0.11.0] - 2026-12-12
+
+### Security
+
+- Updates the zstd library the SDK uses to read compressed artifacts to a version that fixes security advisory GHSA-fpmh-frq8-7rj8. (#333)
+
+### What's new
+
+- Plugins built on this SDK no longer link DuckDB, so they build with cgo off as static binaries that run on any Linux. Their CSV and JSONL tables need a Tailpipe that converts these files; an older Tailpipe stops such a collection with an error saying to upgrade. (#331)
+  - Update needs: release core and gcp on this SDK only after the Tailpipe that converts CSV and JSONL.
+
+### Bug fixes
+
+- A source, connection or format config with a field its type does not have, such as `pathz` for `paths`, now fails with an error naming the field and its file and line. (#319)
+  - Update needs: Plugin authors rebuild on this SDK release for `tailpipe collect` to report the error. Remove any field its type lacks: it now fails to load.
+- `plugin.Validate` now passes for a plugin whose tables are all custom tables, such as an access log plugin, and runs the same name and schema checks on each custom table as on a static one. A plugin with no table at all still fails. (#330)
+
 ## [0.10.1] - 2026-12-01
 
 Nothing in this release changes what ships.
