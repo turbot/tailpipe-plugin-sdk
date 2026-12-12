@@ -1,6 +1,6 @@
-# The SDK's checks. Its `ci` job is the check develop's ruleset requires once this file is on develop, and Shipyard's release
-# record runs this workflow by hand on a release PR into `main`.
-name: CI
+# The SDK's PR test. `make test-pr` runs the same checks on a laptop. Its last job, `test-pr`, is the check every repo in this
+# family posts, and Shipyard's release record runs this workflow by hand on a release PR into `main`.
+name: test-pr
 
 on:
   pull_request:
@@ -45,22 +45,38 @@ jobs:
       - name: Unit tests
         run: go test -race -count=1 -timeout 900s ./...
 
-  # The check develop's ruleset requires: it needs every job above, so adding, renaming or splitting a job never changes the rule.
-  ci:
-    name: ci
+  # The check every repo in this family posts: it needs every job above, so adding, renaming or splitting a job never changes
+  # the rule.
+  test-pr:
+    name: test-pr
     needs: [lint, test]
     # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Check every job this gates
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          # A job added to this file and left out of `needs` would never hold the PR: fail until it is listed.
+          jobs=$(awk '/^jobs:/ {in_jobs=1; next} in_jobs && /^  [A-Za-z0-9_-]+:/ {gsub(/[ :]/, ""); print}' .github/workflows/test-pr.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error title=needs::Found no jobs in .github/workflows/test-pr.yml to check against needs"
+            exit 1
+          fi
+          missing=$(echo "$jobs" | grep -vx -e test-pr | while read -r job; do
+            echo "$NEEDS" | jq -e --arg job "$job" 'has($job)' >/dev/null || echo "$job"
+          done || true)
+          if [ -n "$missing" ]; then
+            echo "::error title=needs::Add these jobs to the needs list of test-pr, so they hold the PR"
+            echo "$missing"
+            exit 1
+          fi
           # A job skipped on purpose is fine; anything but success or skipped fails.
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
-            echo "::error title=ci::A job this gates did not pass"
+            echo "::error title=test-pr::A job this gates did not pass"
             echo "$bad"
             exit 1
           fi

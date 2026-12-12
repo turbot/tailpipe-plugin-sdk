@@ -8,7 +8,7 @@ import (
 const NullLoaderIdentifier = "null_loader"
 
 // NullLoader is an Loader that does nothing - it does not extract rows so will generate no row events
-// this is used for tables which process the artifact directly, e.g. cav table which converts the csv directly to JSONL
+// this is used for tables which hand the downloaded artifact to the CLI as a raw file, e.g. a CSV or JSONL custom table
 type NullLoader struct {
 }
 

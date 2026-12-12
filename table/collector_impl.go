@@ -25,7 +25,7 @@ type CollectorImpl[R any] struct {
 	lastStatusEventTime time.Time
 	// wait group to wait the collection to finish
 	// for RowEnrichmentCollector this is incremented when a row is received and decremented when it is processed
-	// for ArtifactConversionCollector this is incremented when an artifact is downloaded and decremented when it is processed
+	// for ArtifactConversionCollector this is incremented when an artifact is downloaded and decremented when it has been handed to the CLI
 	collectionWg sync.WaitGroup
 	// the location to write JSON files
 	jsonPath string
@@ -128,10 +128,13 @@ func (c *CollectorImpl[R]) onChunk(ctx context.Context, chunkNumber int32) error
 		return err
 	}
 
-	// construct proto event
-	e := events.NewChunkEvent(executionId, chunkNumber)
+	return c.notifyChunk(ctx, events.NewChunkEvent(executionId, chunkNumber))
+}
 
-	if err = c.NotifyObservers(ctx, e); err != nil {
+// notifyChunk notifies observers of a chunk (a JSONL file we wrote, or a raw file for the CLI to convert)
+// and saves collection state
+func (c *CollectorImpl[R]) notifyChunk(ctx context.Context, e *events.Chunk) error {
+	if err := c.NotifyObservers(ctx, e); err != nil {
 		return fmt.Errorf("error notifying observers of chunk: %w", err)
 	}
 

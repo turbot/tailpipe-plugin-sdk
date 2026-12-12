@@ -34,6 +34,9 @@ type CollectRequest struct {
 	TempDirMaxMb int64
 	// recollect all data for the specified time range even if it has been collected already
 	Recollect bool
+	// the CLI converts raw CSV (delimited) and JSONL files itself, so the plugin hands them over unconverted
+	// (false for a CLI which does not convert them)
+	CliConvertsRawFiles bool
 }
 
 func CollectRequestFromProto(pr *proto.CollectRequest) (*CollectRequest, error) {
@@ -58,6 +61,7 @@ func CollectRequestFromProto(pr *proto.CollectRequest) (*CollectRequest, error) 
 		CollectionStatePath: pr.CollectionStatePath,
 		SourceData:          sourceData,
 		TempDirMaxMb:        pr.TempDirMaxMb,
+		CliConvertsRawFiles: pr.CliConvertsRawFiles,
 	}
 	// if recollect flag is not present, that means the CLI must be an older version - default to true
 	if pr.Recollect == nil {

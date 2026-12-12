@@ -1,7 +1,7 @@
 # What a change to the Tailpipe plugin SDK must run and show before an agent's PR counts as done.
 #
 # Left out on purpose:
-# - golangci-lint: workers do not all have it. The `ci` workflow runs it on every PR.
+# - golangci-lint: workers do not all have it. The `test-pr` workflow runs it on every PR.
 
 ci_is_proof: false
 

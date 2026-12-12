@@ -49,6 +49,11 @@ message CollectRequest {
   google.protobuf.Timestamp to_time = 13;
   // recollect all data for the specified time range even if it has been collected already
   optional bool recollect = 14;
+  // set by a CLI that converts raw CSV (delimited) and JSONL files itself: for a table in either format the plugin
+  // then hands over the raw files (see RawFile) instead of converting them. A plugin on an SDK that does not
+  // convert these formats stops a collection of such a table, with an error saying to upgrade Tailpipe, when the
+  // CLI does not set it. Older plugins ignore it.
+  bool cli_converts_raw_files = 15;
 }
 
 message UpdateCollectionStateRequest {
@@ -195,6 +200,28 @@ message EventStarted {
 message EventChunkWritten {
   string execution_id = 1;
   int32 chunk_number = 2;
+  // set when the chunk is a raw CSV (delimited) or JSONL file for the CLI to convert, rather than a JSONL file the
+  // plugin wrote (only sent when the collect request set cli_converts_raw_files)
+  RawFile raw_file = 3;
+}
+
+// RawFile is a raw CSV (delimited) or JSONL file which the CLI converts itself.
+// The CLI reads it with the format's read options, maps and transforms its columns using the schema returned by
+// Collect (which keeps each column's source name and transform), and adds the tp_ columns, including those in
+// source_enrichment.common_fields. The plugin does not count its rows: the completion event's row count excludes them.
+message RawFile {
+  // the path of the file on disk, as the source downloaded it (it may be compressed, e.g. .gz).
+  // The CLI must not delete or change it: it may be the user's own file.
+  string path = 1;
+  // the name of the artifact at its source
+  string original_name = 2;
+  // the format type: "delimited" or "jsonl"
+  string format_type = 3;
+  // the options for DuckDB's read_csv (delimited) or read_json (jsonl), each written as name=value, e.g. delim=','
+  repeated string read_options = 4;
+  // the source details for every row of the file: common_fields holds tp_ column values (e.g. tp_source_ip).
+  // A non-empty value overrides the same tp_ column in the file or mapped from it; an empty one is not used.
+  SourceEnrichment source_enrichment = 5;
 }
 
 message EventError {
