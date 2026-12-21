@@ -34,7 +34,7 @@ The SDK is a Go library. It runs inside a plugin process that the Tailpipe CLI s
 A table plugin can take its rows from another plugin that serves a source. The CLI passes a `SourcePluginReattach` (network, address, pid, protocol) and `PluginSourceWrapper` dials it (`grpc/plugin_client.go`, `artifact_source/plugin_source_wrapper.go`).
 
 - **Control:** the reattach details come from the CLI, which started the source plugin, and the client is configured for the gRPC protocol and the same handshake. On a reattach, go-plugin (v1.6.1) takes the protocol from the reattach details and skips the handshake and the allowed-protocol check, so the CLI's details are what is trusted, not anything the SDK verifies. The wrapper stops reading when the stream ends or errors, and it kills the source plugin on `Close`.
-- **Trust given:** the events the source plugin streams back, and the artifact paths in them (`LocalName`), are trusted as coming from an installed plugin. The wrapper does not check that a path lies under the collection temp dir, and it does not validate event contents beyond converting them from the proto form. A nil event is reported as an error, and `Collect` still waits for the source's completion event.
+- **Trust given:** the events the source plugin streams back, and the artifact paths in them (`LocalName`), are trusted as coming from an installed plugin. The wrapper does not check that a path lies under the collection temp dir, and it does not validate event contents beyond converting them from the proto form. A nil event is reported as an error, and the reader stops, so `Collect` waits for a completion event that never arrives and hangs.
 - A source plugin that is malicious or compromised can therefore name any file the user can read as an artifact. The control is that the user installed it.
 
 ### 3. Artifact files read by the loaders
@@ -43,7 +43,7 @@ A table plugin can take its rows from another plugin that serves a source. The C
 
 - **Control:** a loader opens only the path in the artifact info it is given. It never creates files from names inside an archive, so an archive entry name cannot write outside the temp dir. A zip with no entry, or more than one entry, is refused. A malformed archive returns an error that stops that artifact, not the collection (the row loaders, above, are the exception).
 - **Not provided:** a limit on decompressed size. A loader reads a whole decompressed artifact into memory, so a small compressed file can use a large amount of memory. The size of what a source downloads is the only bound, and the temp dir size limit (below) counts files on disk, not memory. The row loaders are bounded by one line at a time.
-- **Temp dir limit:** the collector polls the size of the `source/` folder under the temp dir (the JSONL the plugin writes, not the downloaded artifacts) against `TempDirMaxMb` and pauses the source when it is exceeded. It is off when `TempDirMaxMb` is 0. It limits disk growth of what the plugin writes, and nothing else.
+- **Temp dir limit:** the collector polls the size of the `source/` folder under the temp dir (the JSONL the plugin writes, not the downloaded artifacts) against `TempDirMaxMb` and pauses the source when it is exceeded. It is off when `TempDirMaxMb` is 0, and a table that converts CSV or JSONL through the CLI writes nothing to `source/`, so it never trips there. It limits disk growth of what the plugin writes, and nothing else.
 
 ### 4. Format config placed in DuckDB read options
 
@@ -66,7 +66,7 @@ For CSV (`Delimited`) and JSONL formats the SDK builds a list of `name=value` st
 The SDK logs through `slog`. `logging.Initialize` sets a JSON handler on stderr, which the CLI collects into its plugin log file.
 
 - **Control:** the default level is off. The log level is set by `TAILPIPE_LOG_LEVEL`. Each attribute value passes through the pipe-fittings sanitizer before it is written.
-- **Not provided:** the sanitizer matches on a value's text, so it cannot redact what it does not see as text. Text built into a message with `fmt.Sprintf` is written as is. The SDK logs the HCL of a source config at info level when it initialises a source, and logs the HCL of any config (a connection config, which holds the user's credentials, included) at warn level when it fails to parse. That HCL is a byte slice, which the JSON handler writes base64-encoded, and the sanitizer does not match inside it, so the SDK has no control there. A failed row is logged at error level with the row in the message. A user who sets the level to debug or info, or who hits a config parse failure with logging on, should treat the log file as holding their data and credentials.
+- **Not provided:** the sanitizer matches on a value's text, so it cannot redact what it does not see as text. The log message passes through the same handler, so it is checked against the sanitizer's patterns too, and that is all: a secret the patterns do not know is written. The SDK logs the HCL of a source config at info level when it initialises a source, and logs the HCL of any config (a connection config, which holds the user's credentials, included) at warn level when it fails to parse. That HCL is a byte slice, which the JSON handler writes base64-encoded, and the sanitizer does not match inside it, so the SDK has no control there. A failed row is logged at error level with the row in the message, so the row's data is only as safe as the patterns. A user who sets the level to debug or info, or who hits a config parse failure with logging on, should treat the log file as holding their data and credentials.
 
 ### 7. Release and CI trust
 
@@ -90,7 +90,7 @@ These are the places above where the SDK leaves a control to the CLI, the plugin
 3. No escaping of double quotes in the field names inside struct column types, which can come from data or config (boundary 4).
 4. No mutual TLS, caller check or per-call authentication on the plugin socket, no handshake on reattach, and no path check on artifact paths a source plugin reports (boundaries 1 and 2).
 5. Collection state files are world-readable and unsigned (boundary 5).
-6. Config HCL (including a connection config that fails to parse, at warn level) and failed rows reach logs without redaction (boundary 6).
+6. Config HCL (including a connection config that fails to parse, at warn level) and failed rows reach logs, where only the sanitizer's patterns stand between them and the file (boundary 6); the config bytes are not redacted at all.
 7. A long line or corrupt stream ends row loading with no error (boundary 3).
 8. The shared Shipyard workflows are called at a moving tag, and `never_run` is not enforced outside `gates run` (boundaries 7 and 8).
 
