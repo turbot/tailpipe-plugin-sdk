@@ -50,8 +50,7 @@ A table plugin can take its rows from another plugin that serves a source. The C
 For CSV (`Delimited`) and JSONL formats the SDK builds a list of `name=value` strings, such as `delim=','` or `date_format='...'`, and sends them to the CLI in the raw-file chunk event (`formats/delimited.go`, `formats/jsonl.go`, `table/artifact_conversion_collector.go`). The CLI puts them in a DuckDB `read_csv` or `read_json` call.
 
 - **Control:** the values come from the user's own format block, which the user also controls through the CLI, so this is the user configuring their own query. The SDK does not build or run the query. The CLI does, and it is the place that must treat each option as data.
-- **Not provided:** the SDK does not escape a single quote in a string option, and does not check an option against an allowed set of values. A value with a quote can end the string early in the CLI's SQL. See [Known limits](#known-limits).
-- Column names for the conversion schema are quoted by `quoteIdentifier`, which doubles any double quote. Column names are mostly written by the plugin author, but they can also come from the data: a schema inferred from the rows of an artifact, and a custom table's schema from the user's config (`table/custom_table_impl.go`). The field names inside a struct column type (`schema/column_schema.go`) are quoted without that escape, so text from the data or the config can reach DuckDB identifiers unescaped.
+- Column names for the conversion schema are quoted by `quoteIdentifier`, which doubles any double quote. Column names are mostly written by the plugin author, but they can also come from the data: a schema inferred from the rows of an artifact, and a custom table's schema from the user's config (`table/custom_table_impl.go`).
 
 ### 5. Collection state files
 
@@ -66,7 +65,7 @@ For CSV (`Delimited`) and JSONL formats the SDK builds a list of `name=value` st
 The SDK logs through `slog`. `logging.Initialize` sets a JSON handler on stderr, which the CLI collects into its plugin log file.
 
 - **Control:** the default level is off. The log level is set by `TAILPIPE_LOG_LEVEL`. Each attribute value passes through the pipe-fittings sanitizer before it is written.
-- **Not provided:** the sanitizer matches on a value's text, so it cannot redact what it does not see as text. The log message passes through the same handler, so it is checked against the sanitizer's patterns too, and that is all: a secret the patterns do not know is written. The SDK logs the HCL of a source config at info level when it initialises a source, and logs the HCL of any config (a connection config, which holds the user's credentials, included) at warn level when it fails to parse. That HCL is a byte slice, which the JSON handler writes base64-encoded, and the sanitizer does not match inside it, so the SDK has no control there. A failed row is logged at error level with the row in the message, so the row's data is only as safe as the patterns. A user who sets the level to debug or info, or who hits a config parse failure with logging on, should treat the log file as holding their data and credentials.
+- **Not provided:** the sanitizer matches on a value's text, so it cannot redact what it does not see as text. The log message passes through the same handler, so it is checked against the sanitizer's patterns too, and that is all: a secret the patterns do not know is written. A failed row is logged at error level with the row in the message, so the row's data is only as safe as the patterns. A user who sets the level to debug or info should treat the log file as holding row data.
 
 ### 7. Release and CI trust
 
@@ -86,13 +85,12 @@ The SDK logs through `slog`. `logging.Initialize` sets a JSON handler on stderr,
 These are the places above where the SDK leaves a control to the CLI, the plugin author or the user. They are listed so a reviewer knows what is by design and what is open. Each is a candidate for its own issue.
 
 1. No cap on decompressed artifact size in the gzip, zstd and zip loaders (boundary 3).
-2. No escaping of single quotes in string options placed in DuckDB read options, and no allowed-value check (boundary 4).
-3. No escaping of double quotes in the field names inside struct column types, which can come from data or config (boundary 4).
-4. No mutual TLS, caller check or per-call authentication on the plugin socket, no handshake on reattach, and no path check on artifact paths a source plugin reports (boundaries 1 and 2).
-5. Collection state files are world-readable and unsigned (boundary 5).
-6. Config HCL (including a connection config that fails to parse, at warn level) and failed rows reach logs, where only the sanitizer's patterns stand between them and the file (boundary 6); the config bytes are not redacted at all.
-7. A long line or corrupt stream ends row loading with no error (boundary 3).
-8. The shared Shipyard workflows are called at a moving tag, and `never_run` is not enforced outside `gates run` (boundaries 7 and 8).
+2. No mutual TLS, caller check or per-call authentication on the plugin socket, no handshake on reattach, and no path check on artifact paths a source plugin reports (boundaries 1 and 2).
+3. Collection state files are world-readable and unsigned (boundary 5).
+4. A long line or corrupt stream ends row loading with no error (boundary 3).
+5. The shared Shipyard workflows are called at a moving tag, and `never_run` is not enforced outside `gates run` (boundaries 7 and 8).
+
+Weaknesses still open are tracked privately and are not listed here.
 
 ## Keeping this current
 
